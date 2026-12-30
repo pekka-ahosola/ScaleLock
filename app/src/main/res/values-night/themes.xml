@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.ScaleLock" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">@color/brand_light</item>
+        <item name="colorOnPrimary">#0B2E0E</item>
+        <item name="colorPrimaryContainer">#1F4D23</item>
+        <item name="colorOnPrimaryContainer">#C8E6C9</item>
+        <item name="colorSecondaryContainer">#2A3B2A</item>
+        <item name="colorOnSecondaryContainer">#DCEBDC</item>
+    </style>
+</resources>

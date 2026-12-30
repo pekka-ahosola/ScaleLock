@@ -1,5 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">ScaleLock</string>
-    <string name="accessibility_service_label">ScaleLock Blocker</string>
-    <string name="accessibility_service_description">Detects when a blocked app is opened between 05:00 and 11:00 so ScaleLock can verify today\'s weigh-in in Health Connect.</string>
+    <string name="tagline">Your chosen apps stay locked in the morning until you step on the scale.</string>
+
+    <string name="enabled">Morning lock</string>
+    <string name="status_off">Morning lock is off</string>
+    <string name="status_setup">Finish the three setup steps to start</string>
+    <string name="status_idle">Ready. The lock starts at %1$s</string>
+    <string name="status_locked">Locked. Step on your scale</string>
+    <string name="status_timer">Weighed in. Apps open at %1$s</string>
+    <string name="status_unlocked">Unlocked for today</string>
+
+    <string name="setup">Setup</string>
+    <string name="done">Done</string>
+    <string name="health">1. See your weigh-ins</string>
+    <string name="health_allow">Tap to allow weight in Health Connect</string>
+    <string name="health_install">Tap to install or update Health Connect</string>
+    <string name="health_unsupported">This phone doesn\'t support Health Connect</string>
+    <string name="service">2. Lock apps</string>
+    <string name="service_turn_on">Tap to turn on in Accessibility</string>
+    <string name="apps">3. Apps to lock</string>
+    <string name="apps_none">Tap to choose</string>
+    <plurals name="apps_count">
+        <item quantity="one">%1$d app</item>
+        <item quantity="other">%1$d apps</item>
+    </plurals>
+
+    <string name="morning">Your morning</string>
+    <string name="start">Lock starts</string>
+    <string name="end">Lock always ends</string>
+    <string name="timer">Morning timer after weigh-in</string>
+    <string name="timer_pick">Keep apps locked after weigh-in for</string>
+    <string name="timer_none">None, unlock right away</string>
+    <string name="minutes">%1$d minutes</string>
+    <string name="time_order">The lock has to start before it ends</string>
+    <string name="scale">Scale app (optional)</string>
+    <string name="scale_none">Adds a shortcut to the lock screen</string>
+    <string name="preview">Preview lock screen</string>
+    <string name="privacy">Privacy</string>
+    <string name="cannot_open">Couldn\'t open that on this phone</string>
+
+    <string name="disclosure_title">Allow ScaleLock to see which app is open?</string>
+    <string name="disclosure_body">ScaleLock uses Android\'s Accessibility service to notice when you open one of the apps you chose to lock, so it can show the lock screen instead.\n\nIt only sees the name of the app on screen. It can\'t read what\'s in it, type or tap for you. Nothing is saved or sent anywhere.\n\nOn the next screen, open ScaleLock and turn it on. If it\'s greyed out, go to Settings, Apps, ScaleLock, open the ⋮ menu and choose \"Allow restricted settings\".</string>
+    <string name="disclosure_yes">Agree and continue</string>
+    <string name="disclosure_no">Not now</string>
+
+    <string name="service_label">ScaleLock</string>
+    <string name="service_description">Notices when you open an app you chose to lock, so ScaleLock can cover it until you have weighed in. It can\'t read what is on your screen.</string>
+
+    <string name="picker_title">Apps to lock</string>
+    <string name="picker_hint">Phone, messages, alarm and settings always stay open, so they aren\'t listed.</string>
+    <string name="scale_picker_title">Scale app</string>
+    <string name="scale_picker_hint">Choose the app that syncs your scale to Health Connect. It will never be locked.</string>
+    <string name="search">Search apps</string>
+    <string name="save">Done</string>
+
+    <string name="lock_title">Step on your scale</string>
+    <string name="lock_body">Your apps unlock when today\'s weigh-in reaches Health Connect.</string>
+    <string name="lock_checking">Looking for today\'s weigh-in…</string>
+    <string name="lock_failed">Couldn\'t read Health Connect. Check that ScaleLock is still allowed to see weight.</string>
+    <string name="lock_preview">This is a preview. Nothing is locked.</string>
+    <string name="lock_check">Check again</string>
+    <string name="lock_open_app">Open %1$s to sync</string>
+    <string name="lock_home">Home screen</string>
+    <string name="lock_ends">Everything unlocks at %1$s at the latest</string>
+    <string name="timer_title">Weighed in. Good morning!</string>
+    <string name="timer_body">Time for your morning routine</string>
+    <string name="skip">Can\'t weigh in today?</string>
+    <string name="skip_waiting">Unlocking for today in %1$d s. Tap to cancel</string>
+
+    <string name="privacy_title">Privacy</string>
+    <string name="privacy_body">ScaleLock has no internet access, no ads, no accounts and no tracking. Nothing leaves your phone.\n\n<b>Weight</b>\nScaleLock asks Health Connect whether there is a weigh-in from this morning. It uses the time of the weigh-in and the name of the app that saved it. It never shows or saves the weight itself.\n\n<b>Open apps</b>\nThe Accessibility service tells ScaleLock which app is on screen, so it can cover the ones you chose. It can\'t read what is in them, and it keeps no history.\n\n<b>What is saved</b>\nYour settings, the time of your latest weigh-in and the last day you skipped. They stay on this phone and are deleted when you uninstall ScaleLock.\n\n<b>Changing your mind</b>\nYou can take away weight access in Health Connect, and turn the service off in Accessibility settings, at any time.</string>
+    <string name="close">Close</string>
 </resources>

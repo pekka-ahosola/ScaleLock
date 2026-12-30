@@ -1,257 +1,212 @@
 package com.ahosola.scalelock
 
 import android.accessibilityservice.AccessibilityServiceInfo
-import android.content.Context
+import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.os.Bundle
 import android.provider.Settings
-import android.text.Editable
-import android.text.TextWatcher
-import android.view.LayoutInflater
-import android.view.ViewGroup
+import android.text.format.DateFormat
 import android.view.accessibility.AccessibilityManager
-import android.widget.CheckBox
-import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
 import com.ahosola.scalelock.databinding.ActivityMainBinding
-import kotlinx.coroutines.Dispatchers
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.snackbar.Snackbar
+import com.google.android.material.timepicker.MaterialTimePicker
+import com.google.android.material.timepicker.TimeFormat
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.util.Locale
+import java.time.LocalTime
+import java.time.ZoneId
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
-    private lateinit var adapter: AppListAdapter
-    private var allApps: List<AppItem> = emptyList()
+    private lateinit var prefs: Prefs
+    private var health = HealthConnect.Status.NEEDS_PERMISSION
 
-    private val requestHealthPermission = registerForActivityResult(
-        PermissionController.createRequestPermissionResultContract()
-    ) { granted ->
-        if (HealthConnectHelper.WEIGHT_PERMISSION in granted) {
-            Toast.makeText(this, "Health Connect permission granted!", Toast.LENGTH_SHORT).show()
-        } else {
-            Toast.makeText(this, "Permission needed to read Withings weight.", Toast.LENGTH_SHORT).show()
+    private val askHealth =
+        registerForActivityResult(PermissionController.createRequestPermissionResultContract()) {
+            refresh()
         }
-        refreshStatus()
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        binding.root.padForSystemBars()
+        prefs = Prefs(this)
 
-        binding.switchEnabled.isChecked = ScaleLockPrefs.isEnabled(this)
-        binding.switchEnabled.setOnCheckedChangeListener { _, isChecked ->
-            ScaleLockPrefs.setEnabled(this, isChecked)
-            refreshStatus()
-        }
-
-        binding.btnHealthConnect.setOnClickListener {
-            if (!HealthConnectHelper.isAvailable(this)) {
-                Toast.makeText(this, "Health Connect is not available on this device.", Toast.LENGTH_LONG).show()
-                return@setOnClickListener
+        with(binding) {
+            switchEnabled.isChecked = prefs.enabled
+            switchEnabled.setOnCheckedChangeListener { _, on ->
+                prefs.enabled = on
+                render()
             }
-            requestHealthPermission.launch(setOf(HealthConnectHelper.WEIGHT_PERMISSION))
-        }
-
-        binding.btnAccessibility.setOnClickListener {
-            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-        }
-
-        binding.btnTestLock.setOnClickListener {
-            val intent = Intent(this, LockActivity::class.java).apply {
-                putExtra(LockActivity.EXTRA_IS_TEST, true)
+            rowHealth.setOnClickListener { setUpHealthConnect() }
+            rowService.setOnClickListener { explainAccessibility() }
+            rowApps.setOnClickListener {
+                startActivity(Intent(this@MainActivity, AppPickerActivity::class.java))
             }
-            startActivity(intent)
-        }
-
-        binding.btnCheckNow.setOnClickListener {
-            checkWeightAndUpdate()
-        }
-
-        adapter = AppListAdapter { pkg, checked ->
-            val current = ScaleLockPrefs.getBlockedPackages(this).toMutableSet()
-            if (checked) current.add(pkg) else current.remove(pkg)
-            ScaleLockPrefs.setBlockedPackages(this, current)
-            updateBlockedHeader(current.size)
-        }
-        binding.rvApps.layoutManager = LinearLayoutManager(this)
-        binding.rvApps.adapter = adapter
-
-        binding.etSearchApps.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                filterApps(s?.toString().orEmpty())
+            rowScale.setOnClickListener {
+                startActivity(
+                    Intent(this@MainActivity, AppPickerActivity::class.java)
+                        .putExtra(AppPickerActivity.EXTRA_SCALE, true)
+                )
             }
-            override fun afterTextChanged(s: Editable?) {}
-        })
-
-        loadInstalledApps()
+            rowStart.setOnClickListener { pickTime(isStart = true) }
+            rowEnd.setOnClickListener { pickTime(isStart = false) }
+            rowTimer.setOnClickListener { pickTimer() }
+            btnPreview.setOnClickListener {
+                startActivity(
+                    Intent(this@MainActivity, LockActivity::class.java)
+                        .putExtra(LockActivity.EXTRA_PREVIEW, true)
+                )
+            }
+            btnPrivacy.setOnClickListener {
+                startActivity(Intent(this@MainActivity, PrivacyActivity::class.java))
+            }
+        }
     }
 
     override fun onResume() {
         super.onResume()
-        refreshStatus()
+        refresh()
     }
 
-    private fun refreshStatus() {
+    private fun refresh() {
+        render()
         lifecycleScope.launch {
-            val hcAvailable = HealthConnectHelper.isAvailable(this@MainActivity)
-            val hcGranted = HealthConnectHelper.hasWeightPermission(this@MainActivity)
-            val accEnabled = isAccessibilityEnabled()
-            val unlockedToday = ScaleLockPrefs.isUnlockedToday(this@MainActivity)
-            val lastKg = ScaleLockPrefs.getLastWeightKg(this@MainActivity)
-            val windowActive = ScaleLockPrefs.isWithinLockWindow()
-            val enabled = ScaleLockPrefs.isEnabled(this@MainActivity)
-
-            val hcText = when {
-                !hcAvailable -> "Unavailable"
-                hcGranted -> "Granted ✓"
-                else -> "Missing ✗"
+            health = HealthConnect.status(this@MainActivity)
+            if (health == HealthConnect.Status.READY &&
+                prefs.state() == LockState.WaitingForWeighIn
+            ) {
+                HealthConnect.checkToday(this@MainActivity)
             }
-            val accText = if (accEnabled) "Enabled ✓" else "Disabled ✗"
-            val todayText = if (unlockedToday) {
-                val kgStr = lastKg?.let { String.format(Locale.US, " (%.1f kg)", it) } ?: ""
-                "Unlocked today$kgStr ✓"
-            } else if (!enabled) {
-                "Paused"
-            } else if (windowActive) {
-                "LOCKED (waiting for weigh-in)"
-            } else {
-                "Waiting for 05:00 window"
-            }
-
-            binding.tvStatus.text = buildString {
-                appendLine("Today: $todayText")
-                appendLine("Health Connect: $hcText")
-                append("Accessibility Service: $accText")
-            }
+            render()
         }
     }
 
-    private fun checkWeightAndUpdate() {
-        lifecycleScope.launch {
-            val record = HealthConnectHelper.getTodayWeightRecord(this@MainActivity)
-            if (record != null) {
-                val kg = record.weight.inKilograms
-                ScaleLockPrefs.markUnlockedToday(this@MainActivity, kg)
-                Toast.makeText(
-                    this@MainActivity,
-                    String.format(Locale.US, "Found today's weight: %.1f kg", kg),
-                    Toast.LENGTH_SHORT
-                ).show()
-            } else {
-                Toast.makeText(
-                    this@MainActivity,
-                    "No weight record found since 04:00 today.",
-                    Toast.LENGTH_SHORT
-                ).show()
+    private fun render() = with(binding) {
+        val serviceOn = isServiceOn()
+        val apps = prefs.blockedApps.size
+        val ready = health == HealthConnect.Status.READY && serviceOn && apps > 0
+
+        tvStatus.text = when {
+            !prefs.enabled -> getString(R.string.status_off)
+            !ready -> getString(R.string.status_setup)
+            else -> when (val s = prefs.state()) {
+                LockState.WaitingForWeighIn -> getString(R.string.status_locked)
+                is LockState.MorningTimer -> getString(
+                    R.string.status_timer,
+                    s.until.atZone(ZoneId.systemDefault()).toLocalTime().display(this@MainActivity)
+                )
+                LockState.Unlocked -> getString(R.string.status_unlocked)
+                LockState.Off -> getString(R.string.status_idle, prefs.start.display(this@MainActivity))
             }
-            refreshStatus()
         }
-    }
 
-    private fun isAccessibilityEnabled(): Boolean {
-        val am = getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
-        val enabledServices = am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
-        return enabledServices.any {
-            it.resolveInfo.serviceInfo.packageName == packageName &&
-                it.resolveInfo.serviceInfo.name == AppBlockerService::class.java.name
-        }
-    }
-
-    private fun loadInstalledApps() {
-        lifecycleScope.launch {
-            val blocked = ScaleLockPrefs.getBlockedPackages(this@MainActivity)
-            val apps = withContext(Dispatchers.IO) {
-                val pm = packageManager
-                val mainIntent = Intent(Intent.ACTION_MAIN).apply {
-                    addCategory(Intent.CATEGORY_LAUNCHER)
-                }
-                pm.queryIntentActivities(mainIntent, PackageManager.MATCH_ALL)
-                    .map { it.activityInfo.packageName }
-                    .distinct()
-                    .filter { it !in ScaleLockPrefs.NEVER_BLOCK_PACKAGES }
-                    .mapNotNull { pkg ->
-                        try {
-                            val appInfo = pm.getApplicationInfo(pkg, 0)
-                            val label = pm.getApplicationLabel(appInfo).toString()
-                            AppItem(pkg, label, pkg in blocked)
-                        } catch (_: Exception) {
-                            null
-                        }
-                    }
-                    .sortedWith(compareByDescending<AppItem> { it.isBlocked }.thenBy { it.label.lowercase() })
+        tvHealth.setText(
+            when (health) {
+                HealthConnect.Status.READY -> R.string.done
+                HealthConnect.Status.NEEDS_PERMISSION -> R.string.health_allow
+                HealthConnect.Status.NEEDS_INSTALL -> R.string.health_install
+                HealthConnect.Status.UNSUPPORTED -> R.string.health_unsupported
             }
-            allApps = apps
-            updateBlockedHeader(blocked.size)
-            filterApps(binding.etSearchApps.text?.toString().orEmpty())
-        }
-    }
-
-    private fun filterApps(query: String) {
-        val q = query.trim().lowercase()
-        val filtered = if (q.isEmpty()) {
-            allApps
+        )
+        tvService.setText(if (serviceOn) R.string.done else R.string.service_turn_on)
+        tvApps.text = if (apps == 0) {
+            getString(R.string.apps_none)
         } else {
-            allApps.filter { it.label.lowercase().contains(q) || it.packageName.lowercase().contains(q) }
+            resources.getQuantityString(R.plurals.apps_count, apps, apps)
         }
-        adapter.submitList(filtered)
+        tvScale.text = prefs.scaleApp?.let { appLabel(it) } ?: getString(R.string.scale_none)
+
+        tvStart.text = prefs.start.display(this@MainActivity)
+        tvEnd.text = prefs.end.display(this@MainActivity)
+        tvTimer.text = timerLabel(prefs.timerMinutes)
     }
 
-    private fun updateBlockedHeader(count: Int) {
-        binding.tvBlockedHeader.text = "Blocked Apps ($count selected)"
+    private fun setUpHealthConnect() {
+        when (health) {
+            HealthConnect.Status.NEEDS_INSTALL -> open(HealthConnect.installIntent())
+            HealthConnect.Status.UNSUPPORTED -> message(R.string.health_unsupported)
+            else -> askHealth.launch(setOf(HealthConnect.PERMISSION))
+        }
     }
 
-    data class AppItem(
-        val packageName: String,
-        val label: String,
-        var isBlocked: Boolean
-    )
-
-    private class AppListAdapter(
-        private val onToggle: (String, Boolean) -> Unit
-    ) : RecyclerView.Adapter<AppListAdapter.VH>() {
-
-        private var items: List<AppItem> = emptyList()
-
-        fun submitList(newItems: List<AppItem>) {
-            items = newItems
-            notifyDataSetChanged()
+    /** Says what the accessibility permission is for, and gets a clear yes, before opening settings. */
+    private fun explainAccessibility() {
+        if (isServiceOn()) {
+            open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            return
         }
-
-        class VH(val checkBox: CheckBox) : RecyclerView.ViewHolder(checkBox)
-
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
-            val cb = LayoutInflater.from(parent.context)
-                .inflate(android.R.layout.simple_list_item_multiple_choice, parent, false) as? CheckBox
-                ?: CheckBox(parent.context).apply {
-                    layoutParams = ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT
-                    )
-                    setPadding(16, 20, 16, 20)
-                }
-            return VH(cb)
-        }
-
-        override fun onBindViewHolder(holder: VH, position: Int) {
-            val item = items[position]
-            holder.checkBox.setOnCheckedChangeListener(null)
-            holder.checkBox.text = "${item.label}\n${item.packageName}"
-            holder.checkBox.isChecked = item.isBlocked
-            holder.checkBox.setOnCheckedChangeListener { _, isChecked ->
-                item.isBlocked = isChecked
-                onToggle(item.packageName, isChecked)
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.disclosure_title)
+            .setMessage(R.string.disclosure_body)
+            .setNegativeButton(R.string.disclosure_no, null)
+            .setPositiveButton(R.string.disclosure_yes) { _, _ ->
+                open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             }
-        }
-
-        override fun getItemCount(): Int = items.size
+            .show()
     }
+
+    private fun pickTime(isStart: Boolean) {
+        val current = if (isStart) prefs.start else prefs.end
+        val picker = MaterialTimePicker.Builder()
+            .setTimeFormat(
+                if (DateFormat.is24HourFormat(this)) TimeFormat.CLOCK_24H else TimeFormat.CLOCK_12H
+            )
+            .setHour(current.hour)
+            .setMinute(current.minute)
+            .setTitleText(if (isStart) R.string.start else R.string.end)
+            .build()
+        picker.addOnPositiveButtonClickListener {
+            setTime(isStart, LocalTime.of(picker.hour, picker.minute))
+        }
+        picker.show(supportFragmentManager, "time")
+    }
+
+    internal fun setTime(isStart: Boolean, time: LocalTime) {
+        val valid = if (isStart) time.isBefore(prefs.end) else time.isAfter(prefs.start)
+        if (!valid) {
+            message(R.string.time_order)
+            return
+        }
+        if (isStart) prefs.start = time else prefs.end = time
+        render()
+    }
+
+    private fun pickTimer() {
+        val options = intArrayOf(0, 10, 15, 20, 30, 45, 60, 90, 120)
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.timer_pick)
+            .setSingleChoiceItems(
+                options.map(::timerLabel).toTypedArray(),
+                options.indexOf(prefs.timerMinutes)
+            ) { dialog, i ->
+                prefs.timerMinutes = options[i]
+                dialog.dismiss()
+                render()
+            }
+            .show()
+    }
+
+    private fun timerLabel(minutes: Int) =
+        if (minutes == 0) getString(R.string.timer_none) else getString(R.string.minutes, minutes)
+
+    private fun isServiceOn(): Boolean =
+        getSystemService(AccessibilityManager::class.java)
+            .getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+            .any { it.resolveInfo?.serviceInfo?.packageName == packageName }
+
+    private fun open(intent: Intent) {
+        try {
+            startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            message(R.string.cannot_open)
+        }
+    }
+
+    private fun message(text: Int) = Snackbar.make(binding.root, text, Snackbar.LENGTH_LONG).show()
 }

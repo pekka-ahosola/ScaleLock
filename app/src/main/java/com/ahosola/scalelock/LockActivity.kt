@@ -2,98 +2,161 @@ package com.ahosola.scalelock
 
 import android.content.Intent
 import android.os.Bundle
-import android.widget.Toast
-import androidx.activity.OnBackPressedCallback
+import android.os.SystemClock
+import android.view.WindowManager
+import androidx.activity.addCallback
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.isVisible
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.ahosola.scalelock.databinding.ActivityLockBinding
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.util.Locale
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
 
 class LockActivity : AppCompatActivity() {
 
-    companion object {
-        const val EXTRA_BLOCKED_PACKAGE = "blocked_package"
-        const val EXTRA_IS_TEST = "is_test"
-    }
-
     private lateinit var binding: ActivityLockBinding
-    private var isTestMode = false
+    private lateinit var prefs: Prefs
+    private var preview = false
+    private var checking = false
+    private var lastCheck: HealthConnect.Check? = null
+
+    /** When the "skip today" wait is over, on the elapsed-time clock. 0 = not skipping. */
+    private var skipReadyAt = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityLockBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        binding.root.padForSystemBars()
+        prefs = Prefs(this)
+        preview = intent.getBooleanExtra(EXTRA_PREVIEW, false)
 
-        isTestMode = intent.getBooleanExtra(EXTRA_IS_TEST, false)
-
-        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() {
-                goHome()
-            }
-        })
-
-        binding.btnOpenWithings.setOnClickListener {
-            val launchIntent = packageManager.getLaunchIntentForPackage("com.withings.wiscale2")
-            if (launchIntent != null) {
-                startActivity(launchIntent)
+        onBackPressedDispatcher.addCallback(this) { leave() }
+        binding.btnHome.setOnClickListener { leave() }
+        binding.btnCheck.setOnClickListener { check() }
+        binding.btnScaleApp.setOnClickListener {
+            prefs.scaleApp?.let(packageManager::getLaunchIntentForPackage)?.let(::startActivity)
+        }
+        binding.btnSkip.setOnClickListener {
+            skipReadyAt = if (skipReadyAt == 0L) {
+                SystemClock.elapsedRealtime() + SKIP_WAIT_SECONDS * 1000
             } else {
-                Toast.makeText(this, "Withings app not found", Toast.LENGTH_SHORT).show()
+                0L
             }
+            render()
         }
 
-        binding.btnCheckAgain.setOnClickListener {
-            checkHealthConnect(manual = true)
-        }
-
-        binding.btnGoHome.setOnClickListener {
-            goHome()
-        }
-    }
-
-    override fun onResume() {
-        super.onResume()
-        if (!isTestMode) {
-            checkHealthConnect(manual = false)
-        } else {
-            binding.tvLockSubtitle.text = "Test preview mode. Tap 'Check Weight Again' or 'Go to Home Screen'."
-        }
-    }
-
-    private fun checkHealthConnect(manual: Boolean) {
-        binding.tvLockSubtitle.text = "Checking Health Connect for today's weigh-in…"
         lifecycleScope.launch {
-            val record = HealthConnectHelper.getTodayWeightRecord(this@LockActivity)
-            if (record != null) {
-                val kg = record.weight.inKilograms
-                ScaleLockPrefs.markUnlockedToday(this@LockActivity, kg)
-                val formatted = String.format(Locale.US, "%.1f kg", kg)
-                Toast.makeText(
-                    this@LockActivity,
-                    "Weigh-in logged ($formatted)! Apps unlocked.",
-                    Toast.LENGTH_LONG
-                ).show()
-                finish()
-            } else {
-                binding.tvLockSubtitle.text = if (manual) {
-                    "Still no weigh-in since 04:00 today. Step on the scale, then tap 'Open Withings to Sync'."
-                } else {
-                    "No weigh-in found since 04:00 today. Step on your scale to unlock."
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                // Coming back from the scale app is the usual moment for a new weigh-in to appear.
+                check()
+                while (true) {
+                    render()
+                    delay(1000)
                 }
             }
         }
     }
 
-    private fun goHome() {
-        if (isTestMode) {
-            finish()
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        preview = intent.getBooleanExtra(EXTRA_PREVIEW, false)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        skipReadyAt = 0L // The wait only counts while this screen is open.
+    }
+
+    private fun check() {
+        if (checking || preview) return
+        if (prefs.state() != LockState.WaitingForWeighIn) return
+        checking = true
+        render()
+        lifecycleScope.launch {
+            lastCheck = HealthConnect.checkToday(this@LockActivity)
+            checking = false
+            render()
+        }
+    }
+
+    private fun render() {
+        if (isFinishing) return
+        val state = if (preview) LockState.WaitingForWeighIn else prefs.state()
+        when (state) {
+            LockState.Off, LockState.Unlocked -> finish()
+            LockState.WaitingForWeighIn -> renderWaiting()
+            is LockState.MorningTimer -> renderTimer(state)
+        }
+    }
+
+    private fun renderWaiting() = with(binding) {
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        tvTitle.setText(R.string.lock_title)
+        tvBody.text = when {
+            preview -> getString(R.string.lock_preview)
+            checking -> getString(R.string.lock_checking)
+            lastCheck == HealthConnect.Check.FAILED -> getString(R.string.lock_failed)
+            else -> getString(R.string.lock_body)
+        }
+        tvTimer.isVisible = false
+        btnCheck.isVisible = !preview
+        btnCheck.isEnabled = !checking
+        val scaleLabel = prefs.scaleApp?.let { appLabel(it) }
+        btnScaleApp.isVisible = scaleLabel != null
+        btnScaleApp.text = getString(R.string.lock_open_app, scaleLabel)
+        tvEnds.text = getString(R.string.lock_ends, prefs.end.display(this@LockActivity))
+        renderSkip()
+    }
+
+    private fun renderTimer(state: LockState.MorningTimer) = with(binding) {
+        tvTitle.setText(R.string.timer_title)
+        tvBody.setText(R.string.timer_body)
+        val left = Duration.between(Instant.now(), state.until).seconds.coerceAtLeast(0) + 1
+        tvTimer.text = if (left >= 3600) {
+            "%d:%02d:%02d".format(left / 3600, left / 60 % 60, left % 60)
+        } else {
+            "%d:%02d".format(left / 60, left % 60)
+        }
+        tvTimer.isVisible = true
+        btnCheck.isVisible = false
+        btnScaleApp.isVisible = false
+        tvEnds.text = getString(R.string.lock_ends, prefs.end.display(this@LockActivity))
+        renderSkip()
+    }
+
+    private fun renderSkip() {
+        binding.btnSkip.isVisible = !preview
+        if (skipReadyAt == 0L) {
+            binding.btnSkip.setText(R.string.skip)
             return
         }
-        val homeIntent = Intent(Intent.ACTION_MAIN).apply {
-            addCategory(Intent.CATEGORY_HOME)
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        val left = (skipReadyAt - SystemClock.elapsedRealtime() + 999) / 1000
+        if (left <= 0) {
+            prefs.skippedOn = LocalDate.now()
+            finish()
+        } else {
+            binding.btnSkip.text = getString(R.string.skip_waiting, left)
         }
-        startActivity(homeIntent)
+    }
+
+    private fun leave() {
+        if (!preview) {
+            startActivity(
+                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
         finish()
+    }
+
+    companion object {
+        const val EXTRA_PREVIEW = "preview"
+        const val SKIP_WAIT_SECONDS = 60L
     }
 }
