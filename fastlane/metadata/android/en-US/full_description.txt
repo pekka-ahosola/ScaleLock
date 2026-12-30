@@ -1,0 +1,21 @@
+ScaleLock keeps the apps you choose locked in the morning until you step on your smart scale. After the weigh-in, an optional timer keeps them locked a little longer, so there is time for a morning routine before the phone takes over.
+
+<b>How it works</b>
+* Choose the apps to lock and the hours, for example 05:00 to 11:00.
+* Opening one of those apps in the morning shows a lock screen instead.
+* Step on your scale. Its app saves the weigh-in to Health Connect, and ScaleLock sees it.
+* Your morning timer runs, then everything opens for the rest of the day.
+
+<b>What you need</b>
+* Health Connect. It is built into Android 14 and newer; older versions need it as a separate app.
+* A scale whose app saves weight to Health Connect.
+
+<b>Never locked out</b>
+* The lock always ends at the time you set, even without a weigh-in.
+* Phone, messages, alarm and settings can't be locked.
+* "Can't weigh in today?" unlocks the day after a one-minute wait.
+
+<b>Private</b>
+* No internet permission, ads, accounts or tracking.
+* ScaleLock uses the time of your weigh-in and the name of the app that saved it. It never shows or saves your weight.
+* The Accessibility service is used only to notice which app is open. It can't read what is on your screen.

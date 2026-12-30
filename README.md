@@ -4,6 +4,12 @@ Locks the apps you choose each morning until you step on your smart scale. After
 
 I built the first version to get myself out of bed, and it worked, so this is a simple version anyone can use.
 
+<p>
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" width="220" alt="Lock screen asking you to step on your scale">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="220" alt="Morning timer counting down after the weigh-in">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" width="220" alt="Settings">
+</p>
+
 ## How it works
 
 1. You choose the apps to lock and the hours, for example 05:00 to 11:00.
@@ -13,7 +19,7 @@ I built the first version to get myself out of bed, and it worked, so this is a 
 
 ## What you need
 
-- Android 9 or newer, with Health Connect
+- Android 9 or newer, with Health Connect (built into Android 14 and newer)
 - A scale whose app saves weight to Health Connect
 
 ## Never locked out
@@ -28,7 +34,9 @@ I built the first version to get myself out of bed, and it worked, so this is a 
 - ScaleLock uses the time of your weigh-in and the name of the app that saved it. It never shows or saves your weight.
 - The Accessibility service only sees which app is open. It can't read what is on the screen.
 
-## Installing the APK
+## Installing
+
+Download the APK from [Releases](https://github.com/pekka-ahosola/ScaleLock/releases/latest) and open it on your phone.
 
 Android may grey out the Accessibility switch for apps installed outside a store. If so, open **Settings → Apps → ScaleLock → ⋮ → Allow restricted settings**, then try again.
 

@@ -170,7 +170,17 @@ class AppTest {
     @Test fun `pictures of every screen`() {
         picture(Robolectric.buildActivity(LockActivity::class.java).setup().get(), "lock_no_scale_app")
         prefs.scaleApp = "com.example.scale"
-        picture(Robolectric.buildActivity(LockActivity::class.java).setup().get(), "lock")
+        val lock = Robolectric.buildActivity(LockActivity::class.java).setup().get()
+        // The simulated phone has no Health Connect, so show the text a real phone shows.
+        shadowOf(Looper.getMainLooper()).idle()
+        lock.findViewById<android.widget.TextView>(R.id.tvBody).setText(R.string.lock_body)
+        val v = lock.window.decorView
+        v.measure(
+            android.view.View.MeasureSpec.makeMeasureSpec(v.width, android.view.View.MeasureSpec.EXACTLY),
+            android.view.View.MeasureSpec.makeMeasureSpec(v.height, android.view.View.MeasureSpec.EXACTLY)
+        )
+        v.layout(0, 0, v.width, v.height)
+        picture(lock, "lock")
         prefs.weighedInAt = Instant.now().minus(5, ChronoUnit.MINUTES)
         picture(Robolectric.buildActivity(LockActivity::class.java).setup().get(), "timer")
         prefs.start = LocalTime.of(5, 0)
