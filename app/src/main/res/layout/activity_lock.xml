@@ -51,11 +51,15 @@
             android:textColor="@color/brand_light"
             android:textSize="64sp" />
 
+        <Space
+            android:layout_width="1dp"
+            android:layout_height="20dp" />
+
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnScaleApp"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="28dp" />
+            android:layout_marginTop="8dp" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnCheck"

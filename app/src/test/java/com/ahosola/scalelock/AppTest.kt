@@ -168,6 +168,7 @@ class AppTest {
     }
 
     @Test fun `pictures of every screen`() {
+        picture(Robolectric.buildActivity(LockActivity::class.java).setup().get(), "lock_no_scale_app")
         prefs.scaleApp = "com.example.scale"
         picture(Robolectric.buildActivity(LockActivity::class.java).setup().get(), "lock")
         prefs.weighedInAt = Instant.now().minus(5, ChronoUnit.MINUTES)

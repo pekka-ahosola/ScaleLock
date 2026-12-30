@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.WindowManager
+import android.widget.TextView
 import androidx.activity.addCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.isVisible
@@ -97,26 +98,27 @@ class LockActivity : AppCompatActivity() {
 
     private fun renderWaiting() = with(binding) {
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        tvTitle.setText(R.string.lock_title)
-        tvBody.text = when {
+        tvTitle.show(getString(R.string.lock_title))
+        val body = when {
             preview -> getString(R.string.lock_preview)
             checking -> getString(R.string.lock_checking)
             lastCheck == HealthConnect.Check.FAILED -> getString(R.string.lock_failed)
             else -> getString(R.string.lock_body)
         }
+        tvBody.show(body)
         tvTimer.isVisible = false
         btnCheck.isVisible = !preview
         btnCheck.isEnabled = !checking
         val scaleLabel = prefs.scaleApp?.let { appLabel(it) }
         btnScaleApp.isVisible = scaleLabel != null
-        btnScaleApp.text = getString(R.string.lock_open_app, scaleLabel)
-        tvEnds.text = getString(R.string.lock_ends, prefs.end.display(this@LockActivity))
+        btnScaleApp.show(getString(R.string.lock_open_app, scaleLabel))
+        tvEnds.show(getString(R.string.lock_ends, prefs.end.display(this@LockActivity)))
         renderSkip()
     }
 
     private fun renderTimer(state: LockState.MorningTimer) = with(binding) {
-        tvTitle.setText(R.string.timer_title)
-        tvBody.setText(R.string.timer_body)
+        tvTitle.show(getString(R.string.timer_title))
+        tvBody.show(getString(R.string.timer_body))
         val left = Duration.between(Instant.now(), state.until).seconds.coerceAtLeast(0) + 1
         tvTimer.text = if (left >= 3600) {
             "%d:%02d:%02d".format(left / 3600, left / 60 % 60, left % 60)
@@ -126,14 +128,14 @@ class LockActivity : AppCompatActivity() {
         tvTimer.isVisible = true
         btnCheck.isVisible = false
         btnScaleApp.isVisible = false
-        tvEnds.text = getString(R.string.lock_ends, prefs.end.display(this@LockActivity))
+        tvEnds.show(getString(R.string.lock_ends, prefs.end.display(this@LockActivity)))
         renderSkip()
     }
 
     private fun renderSkip() {
         binding.btnSkip.isVisible = !preview
         if (skipReadyAt == 0L) {
-            binding.btnSkip.setText(R.string.skip)
+            binding.btnSkip.show(getString(R.string.skip))
             return
         }
         val left = (skipReadyAt - SystemClock.elapsedRealtime() + 999) / 1000
@@ -141,8 +143,13 @@ class LockActivity : AppCompatActivity() {
             prefs.skippedOn = LocalDate.now()
             finish()
         } else {
-            binding.btnSkip.text = getString(R.string.skip_waiting, left)
+            binding.btnSkip.show(getString(R.string.skip_waiting, left))
         }
+    }
+
+    /** Only touches the view when the text changes, so screen readers aren't interrupted every second. */
+    private fun TextView.show(value: String) {
+        if (text.toString() != value) text = value
     }
 
     private fun leave() {
